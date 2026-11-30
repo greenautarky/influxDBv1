@@ -114,6 +114,33 @@ jobs:
             org.opencontainers.image.source=${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
 
+      # VERSION-IMMUTABILITY GATE. A version number must mean ONE build: refuse
+      # (before anything is built or pushed) when the version tag, or the git tag
+      # on a tag event, already exists in the registry. :latest and branch/sha
+      # tags may move. Fail-CLOSED: no credentials / registry unreachable / 403 =
+      # red, never skipped. To release again, bump `version:` in config.yaml.
+      # Script + fixtures: greenautarky/vibe_addons scripts/check_version_unpublished.py
+      - name: Checkout the version gate (public vibe_addons)
+        uses: actions/checkout@v4
+        with:
+          repository: greenautarky/vibe_addons
+          path: .vibe-gate
+          sparse-checkout: scripts
+      - name: Refuse to republish an existing version
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PUSH_TAGS: ${{ steps.meta.outputs.tags }}
+          VERSION: ${{ steps.ver.outputs.value }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          python3 .vibe-gate/scripts/check_version_unpublished.py \
+            --version "$VERSION" \
+            --tags "$PUSH_TAGS" \
+            --ref-type "$REF_TYPE" \
+            --ref-name "$REF_NAME"
+
       # The base comes from THIS add-on's build.yaml. It used to be a `case`
       # statement right here, hardcoding armv7 to debian-base/armv7:8.1.4 — so
       # build.yaml was never read, and editing build_from changed nothing about
